@@ -1,0 +1,6 @@
+{
+  "name": "FormGrid",
+  "description": "Personalized weekly gym workout planner, exercise instruction guide, and nutrition assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
