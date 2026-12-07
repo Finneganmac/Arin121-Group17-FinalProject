@@ -36,6 +36,8 @@ function createInitialGreeting(): ChatMessage {
   };
 }
 
+type WorkspaceTab = "coach" | "schedule" | "nutrition";
+
 export default function App() {
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
     createInitialGreeting(),
@@ -46,23 +48,15 @@ export default function App() {
   const [hasNewPlanNotification, setHasNewPlanNotification] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"planner" | "schedule" | "nutrition">(
-    "planner"
-  );
-  const [mobilePane, setMobilePane] = useState<"chat" | "plan">("chat");
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("coach");
 
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
-  const mobilePaneRef = useRef(mobilePane);
-  mobilePaneRef.current = mobilePane;
 
-  const handleSelectTab = (tab: "planner" | "schedule" | "nutrition") => {
+  const handleSelectTab = (tab: WorkspaceTab) => {
     setActiveTab(tab);
     if (tab === "schedule") {
       setHasNewPlanNotification(false);
-    }
-    if (tab === "schedule" || tab === "nutrition") {
-      setMobilePane("plan");
     }
   };
 
@@ -81,13 +75,20 @@ export default function App() {
         }),
       });
 
-      const payload = (await response.json()) as ChatApiResponse & {
-        error?: string;
-      };
+      const rawBody = await response.text();
+      let payload: (ChatApiResponse & { error?: string }) | null = null;
+      try {
+        payload = rawBody
+          ? (JSON.parse(rawBody) as ChatApiResponse & { error?: string })
+          : null;
+      } catch {
+        payload = null;
+      }
 
-      if (!response.ok) {
+      if (!response.ok || !payload) {
         throw new Error(
-          payload.error || "Unable to get a response from the workout assistant."
+          payload?.error ||
+            "Unable to get a response from the workout assistant."
         );
       }
 
@@ -108,11 +109,7 @@ export default function App() {
 
       if (payload.routineReady && payload.weeklyRoutine) {
         setRoutine(payload.weeklyRoutine);
-        const isDesktop = window.matchMedia("(min-width: 1024px)").matches;
-        const alreadyViewingSchedule =
-          activeTabRef.current === "schedule" &&
-          (isDesktop || mobilePaneRef.current === "plan");
-        if (!alreadyViewingSchedule) {
+        if (activeTabRef.current !== "schedule") {
           setHasNewPlanNotification(true);
         }
       }
@@ -151,8 +148,7 @@ export default function App() {
     setRoutine(null);
     setHasNewPlanNotification(false);
     setErrorMessage(null);
-    setActiveTab("planner");
-    setMobilePane("chat");
+    setActiveTab("coach");
   };
 
   return (
@@ -162,7 +158,7 @@ export default function App() {
           href="#top"
           onClick={(e) => {
             e.preventDefault();
-            handleSelectTab("planner");
+            handleSelectTab("coach");
           }}
           className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
         >
@@ -175,14 +171,14 @@ export default function App() {
         >
           <button
             type="button"
-            onClick={() => handleSelectTab("planner")}
+            onClick={() => handleSelectTab("coach")}
             className={`py-1 border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-              activeTab === "planner"
+              activeTab === "coach"
                 ? "border-slate-900 text-slate-900"
                 : "border-transparent text-slate-500 hover:text-slate-900"
             }`}
           >
-            Planner
+            Workout Coach
           </button>
           <button
             type="button"
@@ -226,12 +222,12 @@ export default function App() {
         </div>
       </header>
 
-      <div className="lg:hidden px-4 py-2 bg-white border-b border-slate-200 flex items-center gap-2 print:hidden">
+      <div className="md:hidden px-4 py-2 bg-white border-b border-slate-200 flex items-center gap-2 print:hidden">
         <button
           type="button"
-          onClick={() => setMobilePane("chat")}
+          onClick={() => handleSelectTab("coach")}
           className={`flex-1 py-2 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-            mobilePane === "chat"
+            activeTab === "coach"
               ? "bg-slate-900 text-white border-slate-900"
               : "bg-white text-slate-700 border-slate-200"
           }`}
@@ -242,7 +238,7 @@ export default function App() {
           type="button"
           onClick={() => handleSelectTab("schedule")}
           className={`flex-1 py-2 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-1.5 ${
-            mobilePane === "plan" && activeTab === "schedule"
+            activeTab === "schedule"
               ? "bg-slate-900 text-white border-slate-900"
               : "bg-white text-slate-700 border-slate-200"
           }`}
@@ -260,51 +256,51 @@ export default function App() {
           type="button"
           onClick={() => handleSelectTab("nutrition")}
           className={`flex-1 py-2 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-            mobilePane === "plan" && activeTab === "nutrition"
+            activeTab === "nutrition"
               ? "bg-slate-900 text-white border-slate-900"
               : "bg-white text-slate-700 border-slate-200"
           }`}
         >
-          Nutrition
+          Nutrition Guide
         </button>
       </div>
 
       <main className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
-        <div className="hidden lg:flex print:hidden">
-          <ProfileSidebar
-            profile={profile}
-            missingFields={missingFields}
-            routine={routine}
-            onPrintPlan={() => window.print()}
-          />
-        </div>
+        {activeTab === "coach" && (
+          <>
+            <ProfileSidebar
+              profile={profile}
+              missingFields={missingFields}
+              routine={routine}
+              onOpenSchedule={() => handleSelectTab("schedule")}
+            />
+            <CoachChat
+              messages={messages}
+              isLoading={isLoading}
+              errorMessage={errorMessage}
+              onSendMessage={handleSendMessage}
+              onRetryLast={handleRetryLast}
+            />
+          </>
+        )}
 
-        <div
-          className={`${
-            mobilePane === "chat" ? "flex" : "hidden"
-          } lg:flex flex-col w-full lg:w-[400px] xl:w-[420px] shrink-0 min-h-0 print:hidden`}
-        >
-          <CoachChat
-            messages={messages}
-            isLoading={isLoading}
-            errorMessage={errorMessage}
-            onSendMessage={handleSendMessage}
-            onRetryLast={handleRetryLast}
-          />
-        </div>
-
-        <div
-          className={`${
-            mobilePane === "plan" ? "flex" : "hidden"
-          } lg:flex flex-1 flex-col min-w-0 min-h-0`}
-        >
+        {activeTab === "schedule" && (
           <RoutineWorkspace
             routine={routine}
             profile={profile}
-            activeTab={activeTab}
-            onSelectTab={handleSelectTab}
+            mode="schedule"
+            onGoToCoach={() => handleSelectTab("coach")}
           />
-        </div>
+        )}
+
+        {activeTab === "nutrition" && (
+          <RoutineWorkspace
+            routine={routine}
+            profile={profile}
+            mode="nutrition"
+            onGoToCoach={() => handleSelectTab("coach")}
+          />
+        )}
       </main>
     </div>
   );
