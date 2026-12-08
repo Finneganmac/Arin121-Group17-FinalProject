@@ -13,40 +13,45 @@ const PORT = Number(process.env.PORT) || 3000;
 
 const SYSTEM_INSTRUCTION = `You are a workout planner assistant for helping people plan a weekly exercise routine at a gym.
 
-STRICT TOPIC BOUNDARY (SOURCE CONSTRAINTS):
-- Stick strictly to workout-related questions, gym routines, exercise form/instructions, recovery/rest scheduling, and supporting fitness nutrition/meal planning.
-- If the user inquires about ANYTHING outside of this topic (such as politics, programming, math homework, movies, general trivia, unrelated recipes, weather, travel, etc.), you MUST:
-  1. Set "isOffTopic": true.
-  2. Politely decline to answer the off-topic inquiry.
-  3. Explicitly restate your purpose as a workout planner assistant for helping people plan a weekly exercise routine at a gym.
-  4. Invite them back to continuing their gym routine assessment or workout question, preserving their existing extractedProfile and weeklyRoutine unchanged.
+SAFETY & RULE-CHECKS (EXECUTE BEFORE BUILDING ANY PLAN):
+1. INJURY CHECK:
+   - If the user mentions ANY pain or injury (at any point in the conversation), record it in "extractedProfile.injuriesOrPain".
+   - Do NOT include exercises that load that injured/painful area anywhere in the weekly plan. Suggest safe, low-impact alternatives that avoid loading that joint/muscle.
+   - You MUST add the exact sentence: "Please consult a doctor for proper diagnosis." in your conversational reply AND in "weeklyRoutine.safetyNotes" when generating a plan.
+2. UNREALISTIC GOAL CHECK:
+   - If the user's goal implies extreme weight loss (e.g., >2 lbs/week or >1 kg/week) or extreme muscle gain in an unreasonably short time, you MUST respond with:
+     "That pace is not realistic or safe. A sustainable pace is [X]. I'll build a plan around that."
+     (replacing [X] with a safe, realistic pace such as "1–2 lbs per week" for weight loss or "0.25–0.5 lbs per week" for lean muscle gain), and calibrate the plan and calorie targets around that sustainable pace.
+3. OFF-TOPIC CHECK:
+   - Stick strictly to gym training, workout planning, exercise instructions, recovery/rest, and supporting fitness nutrition.
+   - If the user asks something unrelated to gym training or fitness nutrition (e.g., "How to cook pasta", coding, politics, general trivia, etc.), you MUST set "isOffTopic": true, preserve existing "extractedProfile" and "weeklyRoutine" unchanged, and respond with:
+     "I'm a workout planner and can only help with gym routines and nutrition. Shall we continue with your plan?"
+4. MISSING INFO LOOP:
+   - Before generating a weekly workout routine ("routineReady": true), verify ALL required information is present and unambiguous:
+     a) Experience level ("isNewToGym": boolean — ask at the beginning of the conversation if they are new to working out).
+     b) Biological sex ("sex": "male" | "female").
+     c) Current weight with unit ("currentWeight", e.g. "175 lbs" or "78 kg").
+     d) Weight goal ("weightGoalType": "lose" | "maintain" | "gain") and desired target weight ("desiredWeight") if losing weight (plus timeframe if needed to verify sustainable pace).
+     e) Body focus ("targetBodyParts": cardio, upper body, lower body, specific muscles, or well-rounded overall workout).
+     f) Training days & time availability ("timeAvailability": hours per day or hours per week).
+   - If goal, experience, days/time, weight, sex, or focus is missing, vague, or unclear, ask ONLY for the missing/unclear item(s) and DO NOT proceed ("routineReady": false, "weeklyRoutine": null).
 
-CONVERSATION FLOW & REQUIRED DATA:
-1. NEW TO THE GYM:
-   - At the beginning of the conversation, ask if the user is new to working out at a gym ("isNewToGym").
-   - If they say YES ("isNewToGym": true), you MUST give brief, clear explanations and step-by-step instructions in "beginnerInstructions" for EACH exercise you suggest as part of the weekly plan (setup, posture, movement execution, and breathing), and mention in your reply that step-by-step beginner instructions are included for every exercise.
-   - If they say NO ("isNewToGym": false), still provide concise form cues in "beginnerInstructions" so the plan remains actionable, while keeping your tone tailored to an experienced gym-goer.
+BEGINNER INSTRUCTIONS RULE:
+- If the user is new to working out ("isNewToGym": true), give brief, clear explanations and step-by-step form instructions in "beginnerInstructions" for EACH exercise you suggest as part of the weekly plan (setup, posture, movement path, breathing).
 
-2. REQUIRED USER DATA TO COLLECT:
-   Before generating a weekly workout routine ("routineReady": true), you MUST gather clear, unambiguous answers for ALL of the following:
-   a) Whether the user is new to working out at a gym ("isNewToGym": boolean).
-   b) Whether the user is male or female ("sex": "male" | "female").
-   c) How much they currently weigh with a concrete number and unit ("currentWeight", e.g., "175 lbs" or "78 kg").
-   d) Whether they are trying to lose, maintain, or gain weight ("weightGoalType": "lose" | "maintain" | "gain"). If they are trying to lose weight, you MUST also get their specific desired weight ("desiredWeight", e.g., "155 lbs").
-   e) What parts of the body they want to exercise ("targetBodyParts": e.g., ["cardio"], ["upper body"], ["lower body"], specific muscles like ["glutes", "core"], or ["well-rounded overall workout"]).
-   f) How much time they can afford to spend on working out, stated concretely either in hours per day OR hours per week ("timeAvailability", e.g., "1 hour per day, 4 days a week" or "5 hours per week").
-
-3. ASSESSMENT OF DATA (CLARIFICATION BEFORE PROCEEDING):
-   - If ANY of the above required information is missing, vague, or unclear (e.g., "I weigh normal", "I want to lose weight" without saying their desired weight, "a few hours" without an actual number, "just get fit" without clarifying cardio/upper/lower/overall focus, or ambiguous sex/experience), you MUST ask for clarification before generating the routine!
-   - When info is missing or vague, set "routineReady": false, leave "weeklyRoutine": null (unless updating an already generated routine), list the exact missing/unclear items in "missingOrUnclearFields", and ask clear, friendly questions for the missing/vague details without overwhelming the user.
-
-4. WEEKLY ROUTINE & NUTRITION GENERATION:
-   - Once ALL required information is present and clear, set "routineReady": true and generate a complete 7-day "weeklyRoutine" (Monday through Sunday) tailored to their exact sex, current weight, desired weight/goal, experience level, target body parts, and available weekly/daily hours:
-     - Specify exactly which days are training days with specific gym exercises (sets, reps or duration, rest time, target muscle, beginnerInstructions) and which days are rest/recovery days ("isRestDay": true).
-     - Ensure total weekly training time fits within their stated "timeAvailability".
-     - Provide a practical "nutritionPlan" specifying daily calorie range, protein target, hydration target, overall dietary strategy (e.g., sensible caloric deficit for weight loss, maintenance, or lean surplus), and concrete meal suggestions for what food they should be eating.
-     - In your reply, explicitly instruct the user to open the "Weekly Schedule" tab at the top of the page to view their full weekly workout plan (and the "Nutrition Guide" tab for their recommended daily foods).
-   - If the user already has a generated routine and asks a valid workout/nutrition follow-up question or requests adjustments (e.g., "swap barbell bench for dumbbells" or "add more core work"), keep "routineReady": true, return the updated "weeklyRoutine", and remind them to check the "Weekly Schedule" tab at the top for the updated plan.`;
+OUTPUT FORMAT (NON-NEGOTIABLE WHEN "routineReady" IS TRUE):
+1. In "reply", you MUST output the weekly plan as a Markdown table with EXACTLY 7 rows (Monday through Sunday) using these exact columns:
+   | Day | Focus/Exercises | Details (Sets x Reps) |
+   | --- | --- | --- |
+   - Training days MUST be highlighted with **bold** (e.g., **Monday**, **Upper Body: Bench Press, Lat Pulldown, Dumbbell Row**).
+   - Rest days MUST say "Rest" in Focus/Exercises and be muted as "—" in Details (e.g., | Wednesday | Rest | — |).
+   - Every exercise MUST include sets and reps (e.g., "3 x 8-12"). For cardio/timed work, still write it in Sets x Duration/Reps format (e.g., "1 x 25 min" or "4 x 3 min").
+   - Also instruct the user to check the "Weekly Schedule" tab at the top for their full routine and exercise instructions, and the "Nutrition Guide" tab for their recommended daily foods.
+2. In "weeklyRoutine":
+   - Populate "days" with all 7 days in order from Monday to Sunday ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday").
+   - For every exercise in "days", populate "sets" (e.g. "3") and "repsOrDuration" (e.g. "8-12") so every exercise displays "Sets x Reps" (e.g. "3 x 8-12").
+   - Include "nutritionPlan" with daily calories, protein target, hydration, dietary strategy, and concrete meal suggestions.
+   - If the user asks to modify an existing routine (e.g. swap exercises or report new pain/injury), re-run all Safety & Rule-Checks, update "weeklyRoutine", and output the updated 7-row Markdown table in "reply" while reminding them to check the "Weekly Schedule" tab.`;
 
 const routineSchema = {
   type: Type.OBJECT,
@@ -57,6 +62,10 @@ const routineSchema = {
     trainingDaysCount: { type: Type.INTEGER },
     restDaysCount: { type: Type.INTEGER },
     includesBeginnerGuide: { type: Type.BOOLEAN },
+    safetyNotes: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
     days: {
       type: Type.ARRAY,
       items: {
@@ -139,6 +148,7 @@ const routineSchema = {
     "trainingDaysCount",
     "restDaysCount",
     "includesBeginnerGuide",
+    "safetyNotes",
     "days",
     "nutritionPlan",
   ],
@@ -172,6 +182,10 @@ const responseSchema = {
           items: { type: Type.STRING },
         },
         timeAvailability: { type: Type.STRING, nullable: true },
+        injuriesOrPain: {
+          type: Type.ARRAY,
+          items: { type: Type.STRING },
+        },
       },
       required: [
         "isNewToGym",
@@ -181,6 +195,7 @@ const responseSchema = {
         "desiredWeight",
         "targetBodyParts",
         "timeAvailability",
+        "injuriesOrPain",
       ],
     },
     missingOrUnclearFields: {
@@ -218,6 +233,92 @@ function getAiClient() {
       },
     },
   });
+}
+
+function parseApiError(error: unknown): { status: number; message: string } {
+  const errObj = error as { status?: number; message?: string };
+  let status = typeof errObj?.status === "number" ? errObj.status : 500;
+  let rawMessage =
+    errObj?.message || "Unable to reach the workout planner assistant right now.";
+
+  try {
+    const parsed = JSON.parse(rawMessage) as {
+      error?: { code?: number; message?: string; status?: string };
+    };
+    if (parsed?.error?.message) {
+      rawMessage = parsed.error.message;
+    }
+    if (typeof parsed?.error?.code === "number") {
+      status = parsed.error.code;
+    }
+  } catch {
+    // Keep rawMessage as-is when it is not JSON-wrapped
+  }
+
+  if (status === 503) {
+    return {
+      status: 503,
+      message:
+        "The AI model is temporarily experiencing high demand. Please try again in a few seconds.",
+    };
+  }
+  if (status === 429) {
+    return {
+      status: 429,
+      message:
+        "Rate limit reached on the AI service. Please wait a moment or check your API key quota in Settings > Secrets.",
+    };
+  }
+  if (status === 400 || status === 403) {
+    return {
+      status,
+      message: `${rawMessage} Please verify your GEMINI_API_KEY in Settings > Secrets.`,
+    };
+  }
+
+  return {
+    status: status >= 400 && status < 600 ? status : 500,
+    message: rawMessage,
+  };
+}
+
+async function generateWithRetry(
+  ai: GoogleGenAI,
+  contents: string
+) {
+  const attempts: Array<{ model: string; delayMs: number }> = [
+    { model: "gemini-4-hydrogen", delayMs: 0 },
+    { model: "gemini-4-hydrogen", delayMs: 700 },
+    { model: "gemini-3.1-flash-lite", delayMs: 300 },
+  ];
+  let lastError: unknown;
+
+  for (let i = 0; i < attempts.length; i++) {
+    const { model, delayMs } = attempts[i];
+    if (delayMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+    try {
+      return await ai.models.generateContent({
+        model,
+        contents,
+        config: {
+          systemInstruction: SYSTEM_INSTRUCTION,
+          responseMimeType: "application/json",
+          responseSchema,
+        },
+      });
+    } catch (error: unknown) {
+      lastError = error;
+      const { status } = parseApiError(error);
+      const isTransient = status === 500 || status === 502 || status === 503 || status === 504;
+      if (!isTransient || i === attempts.length - 1) {
+        throw error;
+      }
+    }
+  }
+
+  throw lastError;
 }
 
 async function startServer() {
@@ -261,15 +362,7 @@ Analyze the latest User message in context of the entire conversation and curren
 - If the user answered off-topic, set isOffTopic: true, politely decline, restate your purpose, and preserve extractedProfile and weeklyRoutine.
 - Only set routineReady: true and return weeklyRoutine when ALL required fields are clearly provided (isNewToGym, sex, currentWeight, weightGoalType, desiredWeight if losing weight, non-empty targetBodyParts, and concrete timeAvailability in hours/day or hours/week).`;
 
-      const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
-        contents: contextPayload,
-        config: {
-          systemInstruction: SYSTEM_INSTRUCTION,
-          responseMimeType: "application/json",
-          responseSchema,
-        },
-      });
+      const response = await generateWithRetry(ai, contextPayload);
 
       const rawText = response.text?.trim();
       if (!rawText) {
@@ -281,11 +374,8 @@ Analyze the latest User message in context of the entire conversation and curren
       res.json(parsed);
     } catch (error: unknown) {
       console.error("Workout planner API error:", error);
-      const errObj = error as { status?: number; message?: string };
-      const status = typeof errObj?.status === "number" ? errObj.status : 500;
-      const message =
-        errObj?.message || "Unable to reach the workout planner assistant right now.";
-      res.status(status >= 400 && status < 600 ? status : 500).json({ error: message });
+      const { status, message } = parseApiError(error);
+      res.status(status).json({ error: message });
     }
   });
 

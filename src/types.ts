@@ -9,6 +9,7 @@ export interface UserProfile {
   desiredWeight: string | null;
   targetBodyParts: string[];
   timeAvailability: string | null;
+  injuriesOrPain: string[];
 }
 
 export interface ExerciseItem {
@@ -52,6 +53,7 @@ export interface WeeklyRoutine {
   trainingDaysCount: number;
   restDaysCount: number;
   includesBeginnerGuide: boolean;
+  safetyNotes: string[];
   days: WorkoutDay[];
   nutritionPlan: NutritionPlan;
 }

@@ -135,6 +135,21 @@ export function ProfileSidebar({
           ))}
         </dl>
 
+        {profile.injuriesOrPain && profile.injuriesOrPain.length > 0 && (
+          <div className="pt-3 border-t border-slate-200">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-red-700 mb-1.5">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Pain / Injury Noted</span>
+            </div>
+            <p className="text-xs text-slate-700 leading-relaxed">
+              {profile.injuriesOrPain.join(", ")}
+            </p>
+            <p className="mt-1 text-[11px] text-slate-500 leading-relaxed">
+              Exercises loading this area are excluded. Please consult a doctor for proper diagnosis.
+            </p>
+          </div>
+        )}
+
         {missingFields.length > 0 && !routine && (
           <div className="pt-3 border-t border-slate-200">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-700 mb-2">

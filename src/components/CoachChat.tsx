@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowUp, RotateCcw } from "lucide-react";
 import type { ChatMessage } from "../types.ts";
+import { MarkdownMessage } from "./MarkdownMessage.tsx";
 
 interface CoachChatProps {
   messages: ChatMessage[];
@@ -58,10 +59,10 @@ export function CoachChat({
                 className={`flex flex-col ${isUser ? "items-end" : "items-start"}`}
               >
                 <div
-                  className={`max-w-[85%] rounded-xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
+                  className={`max-w-[92%] rounded-xl px-4 py-3 text-sm leading-relaxed ${
                     isUser
-                      ? "bg-slate-900 text-white"
-                      : "bg-white border border-slate-200 text-slate-800"
+                      ? "bg-slate-900 text-white whitespace-pre-wrap"
+                      : "bg-white border border-slate-200 text-slate-800 w-full"
                   }`}
                 >
                   {msg.isOffTopic && !isUser && (
@@ -73,7 +74,11 @@ export function CoachChat({
                       <span>Workout Topics Only</span>
                     </div>
                   )}
-                  {msg.content}
+                  {isUser ? (
+                    msg.content
+                  ) : (
+                    <MarkdownMessage content={msg.content} />
+                  )}
                 </div>
                 <span className="mt-1 text-[11px] text-slate-400 font-mono-num">
                   {msg.timestamp}

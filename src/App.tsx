@@ -24,6 +24,7 @@ const INITIAL_PROFILE: UserProfile = {
   desiredWeight: null,
   targetBodyParts: [],
   timeAvailability: null,
+  injuriesOrPain: [],
 };
 
 function createInitialGreeting(): ChatMessage {

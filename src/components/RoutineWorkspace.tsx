@@ -1,5 +1,14 @@
 import { useState } from "react";
-import { ChevronDown, ChevronUp, Dumbbell, Printer, Utensils } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Dumbbell,
+  Printer,
+  Utensils,
+} from "lucide-react";
 import type { UserProfile, WeeklyRoutine, WorkoutDay } from "../types.ts";
 
 interface RoutineWorkspaceProps {
@@ -10,6 +19,30 @@ interface RoutineWorkspaceProps {
 }
 
 const HERO_IMAGE_URL = "/src/assets/images/gym_training_studio_1796583835880.jpg";
+
+function formatSetsReps(sets: string, repsOrDuration: string): string {
+  const cleanSets = sets.trim();
+  const cleanReps = repsOrDuration.trim();
+  if (!cleanSets) return cleanReps;
+  if (cleanReps.toLowerCase().includes("x")) return cleanReps;
+  return `${cleanSets} x ${cleanReps}`;
+}
+
+function buildWeeklyMarkdownTable(days: WorkoutDay[]): string {
+  const header =
+    "| Day | Focus/Exercises | Details (Sets x Reps) |\n| --- | --- | --- |";
+  const rows = days.map((dayObj) => {
+    if (dayObj.isRestDay || dayObj.exercises.length === 0) {
+      return `| ${dayObj.day} | Rest | — |`;
+    }
+    const exerciseSummary = dayObj.exercises.map((e) => e.name).join(", ");
+    const setsRepsSummary = dayObj.exercises
+      .map((e) => `${e.name}: ${formatSetsReps(e.sets, e.repsOrDuration)}`)
+      .join("; ");
+    return `| **${dayObj.day}** | **${dayObj.focus}: ${exerciseSummary}** | **${setsRepsSummary}** |`;
+  });
+  return `${header}\n${rows.join("\n")}`;
+}
 
 export function RoutineWorkspace({
   routine,
@@ -22,6 +55,7 @@ export function RoutineWorkspace({
   const [showAllDays, setShowAllDays] = useState(false);
   const [showFormNotesForExperienced, setShowFormNotesForExperienced] =
     useState(true);
+  const [copiedMarkdown, setCopiedMarkdown] = useState(false);
 
   if (!routine) {
     return (
@@ -169,6 +203,17 @@ export function RoutineWorkspace({
       ? [days[safeSelectedIndex]]
       : [];
 
+  const handleCopyMarkdown = async () => {
+    try {
+      const md = buildWeeklyMarkdownTable(days);
+      await navigator.clipboard.writeText(md);
+      setCopiedMarkdown(true);
+      setTimeout(() => setCopiedMarkdown(false), 2000);
+    } catch {
+      setCopiedMarkdown(false);
+    }
+  };
+
   return (
     <div className="flex-1 overflow-y-auto bg-slate-50 p-6 lg:p-8 print:p-0 print:bg-white">
       <div className="max-w-4xl mx-auto space-y-6">
@@ -212,7 +257,119 @@ export function RoutineWorkspace({
           <p className="mt-3 text-sm text-slate-600 leading-relaxed">
             {routine.weeklyScheduleSummary}
           </p>
+
+          {routine.safetyNotes && routine.safetyNotes.length > 0 && (
+            <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 space-y-1">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-900">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Safety Guidance</span>
+              </div>
+              <ul className="space-y-1 text-xs text-amber-900 leading-relaxed">
+                {routine.safetyNotes.map((note, idx) => (
+                  <li key={idx}>· {note}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
+
+        <section
+          aria-label="7-day weekly overview table"
+          className="bg-white border border-slate-200 rounded-xl overflow-hidden"
+        >
+          <div className="px-6 py-3.5 border-b border-slate-200 flex items-center justify-between gap-4">
+            <h2 className="text-sm font-semibold text-slate-900">
+              7-Day Weekly Overview
+            </h2>
+            <button
+              type="button"
+              onClick={handleCopyMarkdown}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap print:hidden"
+            >
+              {copiedMarkdown ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                  <span>Copied Table</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Copy Markdown</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                  <th className="px-6 py-3 whitespace-nowrap">Day</th>
+                  <th className="px-6 py-3">Focus / Exercises</th>
+                  <th className="px-6 py-3 whitespace-nowrap">
+                    Details (Sets x Reps)
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {days.map((dayObj) => {
+                  const isRest = dayObj.isRestDay || dayObj.exercises.length === 0;
+                  return (
+                    <tr
+                      key={`row-${dayObj.day}`}
+                      className={
+                        isRest
+                          ? "bg-slate-50/50 text-slate-400"
+                          : "bg-white text-slate-900"
+                      }
+                    >
+                      <td
+                        className={`px-6 py-3.5 align-top whitespace-nowrap ${
+                          isRest ? "font-normal text-slate-400" : "font-semibold"
+                        }`}
+                      >
+                        {dayObj.day}
+                      </td>
+                      <td
+                        className={`px-6 py-3.5 align-top ${
+                          isRest ? "text-slate-400" : "font-semibold text-slate-900"
+                        }`}
+                      >
+                        {isRest ? (
+                          <span>Rest</span>
+                        ) : (
+                          <div>
+                            <div>{dayObj.focus}</div>
+                            <div className="mt-1 text-xs font-normal text-slate-600">
+                              {dayObj.exercises.map((ex) => ex.name).join(" · ")}
+                            </div>
+                          </div>
+                        )}
+                      </td>
+                      <td
+                        className={`px-6 py-3.5 align-top font-mono-num text-xs ${
+                          isRest ? "text-slate-400" : "text-slate-700"
+                        }`}
+                      >
+                        {isRest ? (
+                          <span>—</span>
+                        ) : (
+                          <ul className="space-y-1">
+                            {dayObj.exercises.map((ex, i) => (
+                              <li key={i} className="whitespace-nowrap">
+                                {ex.name}: {formatSetsReps(ex.sets, ex.repsOrDuration)}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
 
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
@@ -331,14 +488,12 @@ export function RoutineWorkspace({
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-4 text-xs text-slate-700 font-mono-num">
-                            <span>{exercise.sets} sets</span>
-                            <span aria-hidden="true" className="text-slate-300">
-                              /
+                          <div className="flex items-center gap-3 text-xs text-slate-700 font-mono-num">
+                            <span className="font-semibold text-slate-900">
+                              {formatSetsReps(exercise.sets, exercise.repsOrDuration)}
                             </span>
-                            <span>{exercise.repsOrDuration}</span>
                             <span aria-hidden="true" className="text-slate-300">
-                              /
+                              ·
                             </span>
                             <span className="text-slate-500">
                               Rest {exercise.restTime}
